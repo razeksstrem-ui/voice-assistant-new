@@ -14,7 +14,7 @@ from pathlib import Path
 
 APP_NAME = "VoiceAssistant"
 APP_VERSION = "1.0.0"
-GITHUB_REPO = "your-username/voice-assistant"   # ЗАМЕНИТЕ на свой репозиторий
+GITHUB_REPO = "razeksstrem-ui/voice-assistant-new"   # ЗАМЕНИТЕ на свой репозиторий
 
 
 def check_for_updates() -> bool:
