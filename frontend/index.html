@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Голосовой помощник</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    max-width: 720px; margin: 0 auto; padding: 24px 20px 60px;
+    background: #f7f8fa; color: #1a1a1a;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  h1 { font-size: 1.4em; margin: 0; }
+  .subtitle { color: #666; font-size: 0.9em; margin-bottom: 20px; }
+  .gear {
+    background: none; border: none; font-size: 1.6em; cursor: pointer;
+    padding: 6px 10px; border-radius: 8px; color: #555;
+    transition: background 0.15s, color 0.15s;
+  }
+  .gear:hover { background: #e5e7eb; color: #1a1a1a; }
+  .gear.active { background: #dbeafe; color: #1d4ed8; }
+
+  .status-row {
+    display: flex; align-items: center; gap: 10px;
+    background: #fff; border-radius: 10px; padding: 14px 18px;
+    margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #ccc; flex-shrink: 0; }
+  .dot.online { background: #22c55e; }
+  .dot.offline { background: #ef4444; }
+  .dot.listening { background: #f59e0b; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  #statusText { font-size: 0.95em; }
+
+  .controls { display: flex; gap: 10px; margin-bottom: 20px; }
+  button {
+    padding: 12px 22px; font-size: 1em; font-weight: 500;
+    border: none; border-radius: 8px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #talkBtn { background: #2563eb; color: #fff; flex: 1; }
+  #talkBtn:hover:not(:disabled) { background: #1d4ed8; }
+  #talkBtn.recording { background: #dc2626; }
+  #connectBtn { background: #e5e7eb; color: #1a1a1a; }
+  #connectBtn:hover { background: #d1d5db; }
+
+  .log {
+    background: #fff; border-radius: 10px; padding: 16px;
+    height: 360px; overflow-y: auto; margin-bottom: 20px;
+    font-size: 0.95em; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .msg { margin: 8px 0; padding: 8px 12px; border-radius: 6px; line-height: 1.4; }
+  .msg.user { background: #dbeafe; color: #1e40af; }
+  .msg.bot { background: #dcfce7; color: #166534; }
+  .msg.system { color: #666; font-size: 0.85em; text-align: center; font-style: italic; }
+
+  .settings-panel {
+    display: none; background: #fff; border-radius: 10px; padding: 20px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1); margin-bottom: 20px;
+  }
+  .settings-panel.open { display: block; }
+  .settings-panel h3 { margin: 0 0 14px; font-size: 1.05em; }
+  .setting { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .setting label { flex: 1; font-size: 0.95em; }
+  .hint { font-size: 0.8em; color: #888; margin-top: 2px; }
+  input[type="password"] {
+    padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px;
+    font-size: 0.9em; width: 260px;
+  }
+  input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+  .save-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  #saveBtn { background: #22c55e; color: #fff; padding: 8px 16px; font-size: 0.9em; }
+  #saveBtn:hover { background: #16a34a; }
+  #saveStatus { color: #16a34a; font-size: 0.9em; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎙️ Голосовой помощник</h1>
+  <button class="gear" id="gearBtn" title="Настройки">⚙️</button>
+</header>
+<div class="subtitle">Скажите «Хей Джарвис» или нажмите «Говорить»</div>
+
+<div class="settings-panel" id="settingsPanel">
+  <h3>Настройки</h3>
+  <div class="setting">
+    <input type="checkbox" id="wakeToggle">
+    <label for="wakeToggle">
+      Wake word «Хей Джарвис»
+      <div class="hint" id="wakeHint">Скажите «Хей Джарвис» чётко и близко к микрофону</div>
+    </label>
+  </div>
+  <div class="setting">
+    <input type="checkbox" id="openaiToggle">
+    <label for="openaiToggle">Использовать OpenAI для сложных вопросов</label>
+  </div>
+  <div class="setting">
+    <label for="openaiKey">API-ключ OpenAI:</label>
+    <input type="password" id="openaiKey" placeholder="sk-...">
+  </div>
+  <div class="hint">Ключ хранится локально в config.json. Оставьте пустым, чтобы не менять.</div>
+  <div class="save-row">
+    <button id="saveBtn">Сохранить</button>
+    <span id="saveStatus"></span>
+  </div>
+</div>
+
+<div class="status-row">
+  <div class="dot" id="statusDot"></div>
+  <div id="statusText">Не подключено</div>
+</div>
+
+<div class="controls">
+  <button id="talkBtn" disabled>🎤 Говорить</button>
+  <button id="connectBtn">Подключиться</button>
+</div>
+
+<div class="log" id="log">
+  <div class="msg system">Нажмите «Подключиться», чтобы начать</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const statusDot = $("statusDot");
+const statusText = $("statusText");
+const talkBtn = $("talkBtn");
+const connectBtn = $("connectBtn");
+const logEl = $("log");
+const gearBtn = $("gearBtn");
+const settingsPanel = $("settingsPanel");
+const wakeToggle = $("wakeToggle");
+const wakeHint = $("wakeHint");
+const openaiToggle = $("openaiToggle");
+const openaiKey = $("openaiKey");
+const saveBtn = $("saveBtn");
+const saveStatus = $("saveStatus");
+
+let ws = null;
+let recognition = null;
+let isRecording = false;
+
+// Follow-up: окно для второй команды без wake word
+const FOLLOW_UP_MS = 10000;
+let followUpTimer = null;
+let followUpActive = false;
+
+gearBtn.addEventListener("click", () => {
+  settingsPanel.classList.toggle("open");
+  gearBtn.classList.toggle("active");
+});
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function initRecognition() {
+  if (!SpeechRecognition) {
+    addLog("system", "⚠️ Web Speech API не поддерживается. Используйте Chrome или Edge.");
+    return null;
+  }
+  const rec = new SpeechRecognition();
+  rec.lang = "ru-RU";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+
+  rec.onresult = (event) => {
+    const text = event.results[0][0].transcript.trim();
+    if (!text) return;
+    addLog("user", text);
+    sendCommand(text);
+    // Если в follow-up — продлеваем окно после команды
+    if (followUpActive) {
+      scheduleFollowUpExpiry();
+    }
+  };
+
+  rec.onerror = (e) => {
+    console.warn("SpeechRecognition error:", e.error);
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      addLog("system", "⚠️ Нет доступа к микрофону. Разрешите доступ в браузере.");
+    }
+  };
+
+  rec.onend = () => {
+    isRecording = false;
+    if (followUpActive) {
+      // В follow-up — перезапускаем распознавание, пока таймер не истёк
+      setTimeout(() => {
+        if (followUpActive && !isRecording) {
+          doStartRecording();
+        }
+      }, 200);
+    } else {
+      talkBtn.textContent = "🎤 Говорить";
+      talkBtn.classList.remove("recording");
+      setStatus("online", "Подключено");
+    }
+  };
+
+  return rec;
+}
+
+recognition = initRecognition();
+
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "ru-RU";
+  utter.rate = 1.05;
+  const voices = speechSynthesis.getVoices();
+  const ru = voices.find(v => v.lang.startsWith("ru"));
+  if (ru) utter.voice = ru;
+  speechSynthesis.speak(utter);
+}
+
+function setStatus(state, text) {
+  statusDot.className = "dot " + state;
+  statusText.textContent = text;
+}
+
+function addLog(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  if (role === "user") div.textContent = "👤 " + text;
+  else if (role === "bot") div.textContent = "🤖 " + text;
+  else div.textContent = text;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.onopen = () => {
+    setStatus("online", "Подключено");
+    connectBtn.textContent = "Отключиться";
+    talkBtn.disabled = !recognition;
+    addLog("system", "Подключено. Можно говорить.");
+  };
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.type === "wake") {
+      addLog("system", "🔔 Wake word сработал");
+      sendMicBusy();
+      doStartRecording();
+    } else if (data.type === "thinking") {
+      setStatus("listening", "Думаю...");
+    } else if (data.type === "answer") {
+      addLog("bot", data.text);
+      speak(data.text);
+      startFollowUp();
+    }
+  };
+
+  ws.onclose = () => {
+    setStatus("offline", "Отключено");
+    connectBtn.textContent = "Подключиться";
+    talkBtn.disabled = true;
+  };
+
+  ws.onerror = () => setStatus("offline", "Ошибка подключения");
+}
+
+function sendCommand(text) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: "command", text }));
+}
+
+function sendMicBusy() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "mic_busy" }));
+  }
+}
+
+function sendMicFree() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "mic_free" }));
+  }
+}
+
+function doStartRecording() {
+  if (!recognition || isRecording) return;
+  isRecording = true;
+  talkBtn.textContent = "⏹ Слушаю...";
+  talkBtn.classList.add("recording");
+  try { recognition.start(); } catch (e) {}
+}
+
+function stopRecording() {
+  if (recognition && isRecording) {
+    try { recognition.stop(); } catch (e) {}
+  }
+}
+
+// Follow-up: окно после ответа для второй команды без wake word
+function scheduleFollowUpExpiry() {
+  if (followUpTimer) clearTimeout(followUpTimer);
+  followUpTimer = setTimeout(() => {
+    followUpActive = false;
+    stopRecording();
+    setStatus("online", "Скажите Хей Джарвис");
+    sendMicFree();
+  }, FOLLOW_UP_MS);
+}
+
+function startFollowUp() {
+  followUpActive = true;
+  sendMicBusy();
+  setStatus("listening", "Можно говорить (10 сек)...");
+  scheduleFollowUpExpiry();
+  if (!isRecording) doStartRecording();
+}
+
+connectBtn.addEventListener("click", () => {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    // При отключении — выходим из follow-up и освобождаем микрофон
+    followUpActive = false;
+    if (followUpTimer) clearTimeout(followUpTimer);
+    ws.close();
+  } else {
+    connect();
+  }
+});
+
+talkBtn.addEventListener("click", () => {
+  if (isRecording) {
+    try { recognition.stop(); } catch (e) {}
+  } else {
+    sendMicBusy();
+    doStartRecording();
+    setStatus("listening", "Слушаю...");
+  }
+});
+
+async function loadSettings() {
+  try {
+    const r = await fetch("/api/settings");
+    const cfg = await r.json();
+    wakeToggle.checked = cfg.wake_word_enabled;
+    openaiToggle.checked = cfg.openai_enabled;
+    if (!cfg.wake_word_supported) {
+      wakeToggle.disabled = true;
+      wakeHint.textContent = "openWakeWord не загружен — wake word недоступен";
+      setTimeout(loadSettings, 1000);
+    } else {
+      wakeToggle.disabled = false;
+      wakeHint.textContent = "Скажите «Хей Джарвис» чётко и близко к микрофону";
+    }
+    if (cfg.openai_key_masked) {
+      openaiKey.placeholder = cfg.openai_key_masked + " (введите новый для замены)";
+    }
+  } catch (e) {
+    console.warn("Не удалось загрузить настройки:", e);
+  }
+}
+
+saveBtn.addEventListener("click", async () => {
+  const body = {
+    wake_word_enabled: wakeToggle.checked,
+    openai_enabled: openaiToggle.checked,
+  };
+  if (openaiKey.value.trim()) body.openai_key = openaiKey.value.trim();
+  try {
+    const r = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      saveStatus.textContent = "✅ Сохранено";
+      openaiKey.value = "";
+      await loadSettings();
+      setTimeout(() => (saveStatus.textContent = ""), 2000);
+    } else {
+      saveStatus.textContent = "❌ Ошибка";
+      saveStatus.style.color = "#dc2626";
+    }
+  } catch (e) {
+    saveStatus.textContent = "❌ Ошибка";
+    saveStatus.style.color = "#dc2626";
+  }
+});
+
+loadSettings();
+</script>
+</body>
+</html>
