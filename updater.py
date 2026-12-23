@@ -15,7 +15,7 @@ from pathlib import Path
 
 APP_NAME = "VoiceAssistant"
 APP_VERSION = "1.1.0"
-GITHUB_REPO = "razekstrem-ui/voice-assistant-new"
+GITHUB_REPO = "razeksstrem-ui/voice-assistant-new"
 
 
 def _parse_version(v: str):
