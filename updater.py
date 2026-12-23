@@ -8,13 +8,21 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 APP_NAME = "VoiceAssistant"
-APP_VERSION = "1.0.0"
-GITHUB_REPO = "razeksstrem-ui/voice-assistant-new"   # ЗАМЕНИТЕ на свой репозиторий
+APP_VERSION = "1.1.0"
+GITHUB_REPO = "razekstrem-ui/voice-assistant-new"
+
+
+def _parse_version(v: str):
+    try:
+        return tuple(int(x) for x in v.strip("v").split("."))
+    except Exception:
+        return (0,)
 
 
 def check_for_updates() -> bool:
@@ -27,12 +35,22 @@ def check_for_updates() -> bool:
         print("[update] GITHUB_REPO не настроен — пропускаем проверку.")
         return False
 
-    # 1. Узнаём последний релиз
     try:
         url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
         req = urllib.request.Request(url, headers={"User-Agent": APP_NAME})
         with urllib.request.urlopen(req, timeout=10) as r:
-            release = json.loads(r.read().decode())
+            raw = r.read().decode("utf-8", errors="replace")
+        try:
+            release = json.loads(raw)
+        except json.JSONDecodeError:
+            print(f"[update] GitHub вернул не-JSON (первые 200 символов): {raw[:200]!r}")
+            return False
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            print("[update] Релизов на GitHub пока нет — пропускаем проверку.")
+        else:
+            print(f"[update] Не удалось проверить обновления: HTTP {e.code}")
+        return False
     except Exception as e:
         print(f"[update] Не удалось проверить обновления: {e}")
         return False
@@ -41,11 +59,10 @@ def check_for_updates() -> bool:
     if not latest:
         print("[update] Не удалось определить версию релиза.")
         return False
-    if latest == APP_VERSION:
+    if _parse_version(latest) <= _parse_version(APP_VERSION):
         print(f"[update] Версия актуальна ({APP_VERSION}).")
         return False
 
-    # 2. Ищем zip-ассет
     asset_url = None
     for asset in release.get("assets", []):
         if asset["name"].lower().endswith(".zip"):
@@ -57,7 +74,6 @@ def check_for_updates() -> bool:
 
     print(f"[update] Доступна версия {latest}, скачиваю...")
 
-    # 3. Скачиваем и распаковываем во временную папку
     try:
         app_dir = Path(sys.executable).parent
         staging = Path(tempfile.gettempdir()) / f"{APP_NAME}-update"
@@ -72,13 +88,11 @@ def check_for_updates() -> bool:
             zf.extractall(staging)
         zip_path.unlink()
 
-        # Внутри архива должна быть папка VoiceAssistant/
         new_app = staging / APP_NAME
         if not new_app.exists():
             print(f"[update] В архиве нет папки {APP_NAME}/")
             return False
 
-        # 4. Пишем батник, который заменит папку и перезапустит приложение
         bat = staging / "apply_update.bat"
         bat_text = (
             "@echo off\r\n"
@@ -101,7 +115,6 @@ def check_for_updates() -> bool:
         )
         bat.write_text(bat_text, encoding="ascii")
 
-        # 5. Запускаем батник отдельным процессом и выходим
         subprocess.Popen(
             ["cmd", "/c", str(bat)],
             creationflags=(

@@ -2,17 +2,21 @@ import asyncio
 import os
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from .commands import handle_command
 from .config import load_config, save_config
 from .openai_client import ask_openai, is_openai_enabled
+from .tts import synthesize_piper
 from . import wake_word
 
-from .nlu import detect_command
+app = FastAPI(title="Nova Voice Assistant")
+
+_wake_queue = None
 
 
 async def process_command(text: str) -> str:
+    from .nlu import detect_command
     cmd = detect_command(text)
     print(f"[nlu] '{text}' → {cmd}")
 
@@ -25,49 +29,30 @@ async def process_command(text: str) -> str:
 
     return "Не понял команду. Скажите «помощь», чтобы узнать, что я умею."
 
-app = FastAPI(title="Голосовой помощник")
-
-# Глобальное состояние wake word для одного подключения
-_wake_queue: asyncio.Queue | None = None
-
-
-async def process_command(text: str) -> str:
-    answer = handle_command(text)
-    if answer is not None:
-        return answer
-
-    if is_openai_enabled():
-        return await ask_openai(text)
-
-    return (
-        "Не понял команду. Скажите «помощь», чтобы узнать, "
-        "что я умею."
-    )
-
 
 @app.on_event("startup")
 async def startup():
     global _wake_queue
     cfg = load_config()
-    loop = asyncio.get_running_loop()  # было get_event_loop()
+    loop = asyncio.get_running_loop()
     _wake_queue = asyncio.Queue()
 
     wake_word.start(loop, _wake_queue)
     wake_word.set_enabled(bool(cfg.get("wake_word_enabled")))
 
-    # Ждём, пока модель загрузится (до 5 секунд)
     for _ in range(50):
         if wake_word.is_supported():
             break
         await asyncio.sleep(0.1)
 
     print("=" * 60)
+    print("Nova Voice Assistant запущен: http://127.0.0.1:8000")
     print(f"Wake word: supported={wake_word.is_supported()}, enabled={cfg.get('wake_word_enabled')}")
     print(f"OpenAI: {'включён' if is_openai_enabled() else 'выключен'}")
+    print(f"Голос: {cfg.get('voice_engine', 'piper')} / {cfg.get('piper_voice', 'dmitri')} / speed={cfg.get('piper_speed', 1.0)}")
     print("=" * 60)
 
 
-# ---------- WebSocket ----------
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
@@ -111,21 +96,24 @@ async def websocket_endpoint(websocket: WebSocket):
     finally:
         if wake_task:
             wake_task.cancel()
+        wake_word.set_mic_busy(False)
 
 
-# ---------- API настроек ----------
 @app.get("/api/settings")
 async def get_settings():
     cfg = load_config()
     key = cfg.get("openai_key", "")
     masked = ""
     if len(key) > 10:
-        masked = f"{key[:6]}…{key[-4:]}"
+        masked = f"{key[:6]}\u2026{key[-4:]}"
     return {
         "wake_word_enabled": bool(cfg.get("wake_word_enabled")),
         "openai_enabled": bool(cfg.get("openai_enabled")),
         "openai_key_masked": masked,
         "wake_word_supported": wake_word.is_supported(),
+        "voice_engine": cfg.get("voice_engine", "piper"),
+        "piper_voice": cfg.get("piper_voice", "dmitri"),
+        "piper_speed": float(cfg.get("piper_speed", 1.0)),
     }
 
 
@@ -144,11 +132,35 @@ async def update_settings(data: dict):
     if "openai_key" in data and data["openai_key"].strip():
         cfg["openai_key"] = data["openai_key"].strip()
 
+    if "voice_engine" in data:
+        cfg["voice_engine"] = str(data["voice_engine"])
+
+    if "piper_voice" in data and data["piper_voice"]:
+        cfg["piper_voice"] = str(data["piper_voice"])
+
+    if "piper_speed" in data:
+        try:
+            cfg["piper_speed"] = float(data["piper_speed"])
+        except (TypeError, ValueError):
+            pass
+
     save_config(cfg)
     return {"ok": True}
 
 
-# ---------- Фронтенд ----------
+@app.get("/api/tts")
+async def tts_endpoint(text: str):
+    cfg = load_config()
+    if cfg.get("voice_engine", "piper") == "browser":
+        return Response(status_code=204)
+    voice = cfg.get("piper_voice", "dmitri")
+    speed = float(cfg.get("piper_speed", 1.0))
+    audio = await synthesize_piper(text, voice, speed)
+    if not audio:
+        return Response(status_code=204)
+    return Response(content=audio, media_type="audio/wav")
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index():
     path = os.path.join(

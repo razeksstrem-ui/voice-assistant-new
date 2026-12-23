@@ -1,7 +1,3 @@
-"""
-Точка входа приложения. Запускает uvicorn в фоне, открывает интерфейс
-в Edge в режиме приложения (--app), проверяет обновления при старте.
-"""
 import multiprocessing
 import os
 import shutil
@@ -13,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 APP_NAME = "VoiceAssistant"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 8000
 
@@ -28,6 +24,17 @@ def get_app_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def _setup_logging():
+    if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
+        try:
+            log_path = get_app_dir() / "voiceassistant.log"
+            log_file = open(log_path, "a", encoding="utf-8", buffering=1)
+            sys.stdout = log_file
+            sys.stderr = log_file
+        except Exception:
+            pass
+
+
 def run_server():
     import uvicorn
     from backend.main import app
@@ -37,6 +44,7 @@ def run_server():
         port=SERVER_PORT,
         log_level="warning",
         access_log=False,
+        log_config=None,
     )
 
 
@@ -53,11 +61,19 @@ def wait_for_server(timeout: float = 15.0):
 
 
 def open_in_browser_mode(url: str):
-    """
-    Открывает URL в Edge/Chrome в режиме приложения (без вкладок и адресной строки).
-    Если ни один браузер не найден — открывает в браузере по умолчанию.
-    """
-    # Ищем Edge (стандартно на Windows 10/11)
+    """Открывает URL в Edge/Chrome в режиме приложения. Возвращает Popen или None."""
+    profile_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VoiceAssistant" / "edge-profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    common_args = [
+        f"--app={url}",
+        "--window-size=880,760",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-features=Translate,msEdgeSidebarV2",
+        f"--user-data-dir={profile_dir}",
+    ]
+
     edge_candidates = [
         shutil.which("msedge"),
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -65,17 +81,8 @@ def open_in_browser_mode(url: str):
     ]
     for exe in edge_candidates:
         if exe and os.path.exists(exe):
-            subprocess.Popen([
-                exe,
-                f"--app={url}",
-                "--window-size=880,760",
-                "--disable-features=Translate,msEdgeSidebarV2",
-                "--no-first-run",
-                "--no-default-browser-check",
-            ])
-            return True
+            return subprocess.Popen([exe] + common_args)
 
-    # Если Edge не нашли — пробуем Chrome
     chrome_candidates = [
         shutil.which("chrome"),
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -83,27 +90,19 @@ def open_in_browser_mode(url: str):
     ]
     for exe in chrome_candidates:
         if exe and os.path.exists(exe):
-            subprocess.Popen([
-                exe,
-                f"--app={url}",
-                "--window-size=880,760",
-                "--no-first-run",
-                "--no-default-browser-check",
-            ])
-            return True
+            return subprocess.Popen([exe] + common_args)
 
-    # Fallback — браузер по умолчанию
     import webbrowser
     webbrowser.open(url)
-    return False
+    return None
 
 
 def main():
     multiprocessing.freeze_support()
+    _setup_logging()
 
     os.environ.setdefault("VA_DATA_DIR", str(get_app_dir()))
 
-    # Проверка обновлений — только в собранном .exe
     if is_frozen():
         try:
             from updater import check_for_updates
@@ -114,7 +113,6 @@ def main():
         except Exception as e:
             print(f"[launcher] Ошибка проверки обновлений: {e}")
 
-    # Запуск сервера в фоновом потоке
     server_thread = threading.Thread(target=run_server, daemon=True)
     server_thread.start()
 
@@ -123,19 +121,18 @@ def main():
         sys.exit(1)
 
     url = f"http://{SERVER_HOST}:{SERVER_PORT}"
-    opened_in_app_mode = open_in_browser_mode(url)
+    proc = open_in_browser_mode(url)
 
-    if opened_in_app_mode:
-        # Ждём, пока пользователь закроет окно Edge/Chrome в режиме приложения.
-        # Просто держим процесс живым, пока сервер работает.
+    if proc is not None:
         print("[launcher] Приложение запущено. Закройте окно браузера, чтобы выйти.")
         try:
-            server_thread.join()
+            proc.wait()
         except KeyboardInterrupt:
             pass
+        print("[launcher] Браузер закрыт, завершаем работу.")
+        os._exit(0)
     else:
-        # Fallback: открыли во вкладке браузера, процесс можно закрывать
-        print("[launcher] Открыто в браузере по умолчанию. Сервер продолжает работать.")
+        print("[launcher] Открыто в браузере по умолчанию. Сервер работает.")
         try:
             while True:
                 time.sleep(1)

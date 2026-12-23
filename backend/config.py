@@ -1,6 +1,7 @@
 import json
 import os
 
+
 def _config_path() -> str:
     data_dir = os.environ.get("VA_DATA_DIR")
     if data_dir:
@@ -14,10 +15,11 @@ DEFAULT_CONFIG = {
     "wake_word_enabled": False,
     "openai_enabled": False,
     "openai_key": "",
-    "voice_engine": "edge",
-    "edge_voice": "ru-RU-DmitryNeural",
-    "piper_model": "models/ru_RU-dmitry-medium.onnx",
+    "voice_engine": "piper",
+    "piper_voice": "dmitri",
+    "piper_speed": 1.0,
 }
+
 
 def load_config() -> dict:
     if not os.path.exists(CONFIG_PATH):
@@ -32,6 +34,7 @@ def load_config() -> dict:
     except Exception:
         save_config(DEFAULT_CONFIG)
         return dict(DEFAULT_CONFIG)
+
 
 def save_config(cfg: dict):
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:

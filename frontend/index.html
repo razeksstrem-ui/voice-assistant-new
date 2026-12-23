@@ -3,161 +3,1045 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Голосовой помощник</title>
+<title>Nova — Голосовой помощник</title>
 <style>
+  :root {
+    --bg: #07050f;
+    --panel: rgba(18, 13, 36, 0.72);
+    --panel-border: rgba(139, 92, 246, 0.18);
+    --text: #f1eff9;
+    --muted: #8b87a8;
+    --purple: #a855f7;
+    --indigo: #6366f1;
+    --pink: #ec4899;
+    --green: #22c55e;
+    --red: #ef4444;
+    --radius: 18px;
+  }
+
   * { box-sizing: border-box; }
-  body {
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
     font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-    max-width: 720px; margin: 0 auto; padding: 24px 20px 60px;
-    background: #f7f8fa; color: #1a1a1a;
+    overflow: hidden;
+    user-select: none;
   }
-  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-  h1 { font-size: 1.4em; margin: 0; }
-  .subtitle { color: #666; font-size: 0.9em; margin-bottom: 20px; }
-  .gear {
-    background: none; border: none; font-size: 1.6em; cursor: pointer;
-    padding: 6px 10px; border-radius: 8px; color: #555;
-    transition: background 0.15s, color 0.15s;
-  }
-  .gear:hover { background: #e5e7eb; color: #1a1a1a; }
-  .gear.active { background: #dbeafe; color: #1d4ed8; }
 
-  .status-row {
+  body::before, body::after {
+    content: "";
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(110px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::before {
+    width: 520px; height: 520px;
+    left: -140px; top: -140px;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.35), transparent 70%);
+  }
+  body::after {
+    width: 560px; height: 560px;
+    right: -160px; bottom: -180px;
+    background: radial-gradient(circle, rgba(236, 72, 153, 0.22), transparent 70%);
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 205px minmax(0, 1fr) 255px;
+    gap: 14px;
+    height: 100vh;
+    padding: 14px;
+    transition: grid-template-columns 0.2s ease;
+  }
+
+  .app.view-other { grid-template-columns: 205px minmax(0, 1fr); }
+  .app.view-other .right-col { display: none; }
+  .app.view-other .main {
+    padding: 20px 28px;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+  .app.view-other .orbit { display: none; }
+
+  .glass {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    padding: 18px 12px 14px;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 8px 10px;
+  }
+  .brand-icon {
+    width: 34px; height: 34px;
+    display: grid; place-items: center;
+    font-size: 1.4em;
+    color: #d8b4fe;
+    filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.8));
+    animation: logoPulse 3s ease-in-out infinite;
+  }
+  @keyframes logoPulse {
+    0%, 100% {
+      transform: scale(1);
+      filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.6));
+    }
+    50% {
+      transform: scale(1.08);
+      filter: drop-shadow(0 0 16px rgba(168, 85, 247, 1));
+    }
+  }
+  .brand-name { font-size: 1.15em; font-weight: 700; letter-spacing: 0.2px; }
+  .brand-sub {
+    font-size: 0.72em;
+    color: var(--muted);
+    margin-top: 1px;
+    transition: opacity 0.35s ease;
+  }
+
+  .nav { display: flex; flex-direction: column; gap: 6px; }
+  .nav-item {
     display: flex; align-items: center; gap: 10px;
-    background: #fff; border-radius: 10px; padding: 14px 18px;
-    margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 0.9em;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.18s ease;
   }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #ccc; flex-shrink: 0; }
-  .dot.online { background: #22c55e; }
-  .dot.offline { background: #ef4444; }
-  .dot.listening { background: #f59e0b; animation: pulse 1s infinite; }
-  @keyframes pulse { 50% { opacity: 0.4; } }
-  #statusText { font-size: 0.95em; }
+  .nav-item:hover {
+    color: var(--text);
+    background: rgba(139, 92, 246, 0.1);
+  }
+  .nav-item.active {
+    color: #fff;
+    background: linear-gradient(90deg, rgba(139, 92, 246, 0.35), rgba(99, 102, 241, 0.12));
+    border-color: rgba(168, 85, 247, 0.45);
+    box-shadow: 0 0 18px rgba(139, 92, 246, 0.22);
+  }
+  .nav-icon { width: 18px; text-align: center; font-size: 1.05em; }
 
-  .controls { display: flex; gap: 10px; margin-bottom: 20px; }
-  button {
-    padding: 12px 22px; font-size: 1em; font-weight: 500;
-    border: none; border-radius: 8px; cursor: pointer;
-    transition: background 0.15s;
+  .sidebar-bottom { margin-top: auto; }
+  .connect-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(88, 28, 135, 0.28), rgba(24, 18, 48, 0.7));
+    border: 1px solid rgba(168, 85, 247, 0.25);
+    text-align: center;
   }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  #talkBtn { background: #2563eb; color: #fff; flex: 1; }
-  #talkBtn:hover:not(:disabled) { background: #1d4ed8; }
-  #talkBtn.recording { background: #dc2626; }
-  #connectBtn { background: #e5e7eb; color: #1a1a1a; }
-  #connectBtn:hover { background: #d1d5db; }
+  .connect-card .wave-mini {
+    font-size: 1.2em;
+    color: var(--purple);
+    margin-bottom: 6px;
+  }
+  .connect-card h4 { margin: 0 0 4px; font-size: 0.88em; }
+  .connect-card p { margin: 0 0 10px; font-size: 0.75em; color: var(--muted); }
 
-  .log {
-    background: #fff; border-radius: 10px; padding: 16px;
-    height: 360px; overflow-y: auto; margin-bottom: 20px;
-    font-size: 0.95em; box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  .btn-connect {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: none;
+    font-weight: 600;
+    font-size: 0.82em;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(90deg, #7c3aed, #a855f7, #ec4899);
+    box-shadow: 0 4px 18px rgba(168, 85, 247, 0.4);
+    transition: transform 0.15s, opacity 0.15s;
   }
-  .msg { margin: 8px 0; padding: 8px 12px; border-radius: 6px; line-height: 1.4; }
-  .msg.user { background: #dbeafe; color: #1e40af; }
-  .msg.bot { background: #dcfce7; color: #166534; }
-  .msg.system { color: #666; font-size: 0.85em; text-align: center; font-style: italic; }
+  .btn-connect:hover { transform: translateY(-1px); }
+  .btn-connect.connected {
+    background: rgba(34, 197, 94, 0.2);
+    border: 1px solid rgba(34, 197, 94, 0.5);
+    color: #86efac;
+    box-shadow: none;
+  }
 
-  .settings-panel {
-    display: none; background: #fff; border-radius: 10px; padding: 20px;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.1); margin-bottom: 20px;
+  .main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 16px 16px;
+    overflow: hidden;
+    min-width: 0;
   }
-  .settings-panel.open { display: block; }
-  .settings-panel h3 { margin: 0 0 14px; font-size: 1.05em; }
-  .setting { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
-  .setting label { flex: 1; font-size: 0.95em; }
-  .hint { font-size: 0.8em; color: #888; margin-top: 2px; }
-  input[type="password"] {
-    padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px;
-    font-size: 0.9em; width: 260px;
+
+  .orbit {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(168, 85, 247, 0.09);
+    pointer-events: none;
   }
-  input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-  .save-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-  #saveBtn { background: #22c55e; color: #fff; padding: 8px 16px; font-size: 0.9em; }
-  #saveBtn:hover { background: #16a34a; }
-  #saveStatus { color: #16a34a; font-size: 0.9em; }
+  .orbit-1 { width: 330px; height: 330px; top: 44%; left: 50%; transform: translate(-50%, -50%); }
+  .orbit-2 { width: 470px; height: 470px; top: 44%; left: 50%; transform: translate(-50%, -50%); }
+
+  .page-view { display: none; }
+  .page-view.active { display: block; }
+  .page-view.home-view.active {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 100%;
+    width: 100%;
+  }
+
+  .status-pill {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: rgba(20, 15, 40, 0.85);
+    border: 1px solid rgba(168, 85, 247, 0.28);
+    font-size: 0.84em;
+    color: #d8d4ee;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #666;
+  }
+  .dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .dot.offline { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .dot.listening { background: var(--pink); box-shadow: 0 0 10px var(--pink); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  .visualizer-wrap {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 8px 0;
+  }
+  .waveform {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 110px;
+    width: 100%;
+    max-width: 380px;
+    padding: 0 8px;
+  }
+  .waveform span {
+    display: block;
+    width: 3px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #818cf8, #a855f7, #ec4899);
+    box-shadow: 0 0 8px rgba(168, 85, 247, 0.55);
+    height: 10px;
+    opacity: 0.55;
+    transition: height 0.2s ease, opacity 0.2s ease;
+  }
+  .waveform.idle span { animation: idleWave 2.6s ease-in-out infinite; }
+  @keyframes idleWave {
+    0%, 100% { height: 8px; opacity: 0.35; }
+    50% { height: 20px; opacity: 0.65; }
+  }
+  .waveform.listening span { opacity: 1; animation: activeWave 0.75s ease-in-out infinite; }
+  @keyframes activeWave {
+    0%, 100% { height: 14px; }
+    50% { height: 88px; }
+  }
+  .waveform.thinking span { opacity: 0.9; animation: activeWave 0.45s ease-in-out infinite; }
+
+  .waveform.live span {
+    animation: none !important;
+    transition: none;
+  }
+
+  .wave-caption {
+    margin-top: 8px;
+    font-size: 0.92em;
+    color: #b8b4d0;
+    text-align: center;
+    min-height: 22px;
+  }
+
+  .mic-area {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    margin: 6px 0;
+  }
+  .mic-ring {
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    background: radial-gradient(circle, rgba(168, 85, 247, 0.16), transparent 70%);
+    border: 1px solid rgba(168, 85, 247, 0.2);
+    transition: box-shadow 0.25s, border-color 0.25s;
+  }
+  .mic-btn {
+    position: relative;
+    width: 88px; height: 88px;
+    border-radius: 50%;
+    border: 2px solid rgba(216, 180, 254, 0.7);
+    background: radial-gradient(circle at 30% 25%, #7c3aed 0%, #2e1065 55%, #120c28 100%);
+    color: #fff;
+    display: grid; place-items: center;
+    cursor: pointer;
+    box-shadow: 0 0 30px rgba(168, 85, 247, 0.6), inset 0 0 22px rgba(168, 85, 247, 0.35), 0 0 0 6px rgba(168, 85, 247, 0.08);
+    transition: transform 0.18s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    overflow: hidden;
+  }
+  .mic-btn::before {
+    content: "";
+    position: absolute;
+    top: -40%; left: -20%;
+    width: 140%; height: 80%;
+    background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.35), transparent 60%);
+    pointer-events: none;
+  }
+  .mic-btn svg { display: block; }
+  .mic-btn:hover:not(:disabled) {
+    transform: scale(1.06);
+    box-shadow: 0 0 42px rgba(168, 85, 247, 0.9), inset 0 0 26px rgba(168, 85, 247, 0.5), 0 0 0 8px rgba(168, 85, 247, 0.12);
+  }
+  .mic-btn:active:not(:disabled) { transform: scale(0.97); }
+  .mic-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .mic-btn.recording {
+    border-color: #fb7185;
+    color: #ffe4e6;
+    box-shadow: 0 0 44px rgba(236, 72, 153, 0.9), inset 0 0 26px rgba(236, 72, 153, 0.45), 0 0 0 10px rgba(236, 72, 153, 0.12);
+    animation: micPulse 1s infinite;
+  }
+  @keyframes micPulse {
+    50% {
+      box-shadow: 0 0 64px rgba(236, 72, 153, 1), inset 0 0 30px rgba(236, 72, 153, 0.6), 0 0 0 14px rgba(236, 72, 153, 0.16);
+    }
+  }
+
+  .input-bar {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 999px;
+    background: rgba(18, 13, 36, 0.85);
+    border: 1px solid rgba(139, 92, 246, 0.25);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+  .input-bar input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 0.9em;
+    padding: 8px 0;
+  }
+  .input-bar input::placeholder { color: #6e6a8a; }
+  .send-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #a855f7, #ec4899);
+    color: #fff;
+    font-size: 1em;
+    cursor: pointer;
+    display: grid; place-items: center;
+    box-shadow: 0 0 14px rgba(236, 72, 153, 0.5);
+  }
+  .send-btn:hover { filter: brightness(1.1); }
+
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .widget { padding: 14px; }
+  .widget-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86em;
+    font-weight: 600;
+    margin-bottom: 10px;
+    color: #e5e1f7;
+  }
+  .widget-title .ico { color: var(--purple); }
+
+  .sys-status {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.82em; color: #cfcbe6;
+    margin-bottom: 8px;
+  }
+  .sys-wave { width: 100%; height: 44px; margin: 4px 0 6px; }
+  .sys-caption { text-align: center; font-size: 0.76em; color: var(--muted); }
+
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .quick-btn {
+    padding: 10px 8px;
+    border-radius: 12px;
+    background: rgba(139, 92, 246, 0.08);
+    border: 1px solid rgba(139, 92, 246, 0.16);
+    color: #ddd8f5;
+    font-size: 0.76em;
+    text-align: center;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.16s ease;
+  }
+  .quick-btn:hover {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(168, 85, 247, 0.45);
+    transform: translateY(-1px);
+  }
+  .quick-btn .q-ico { font-size: 1.25em; color: #c084fc; }
+
+  .last-dialog {
+    font-size: 0.8em;
+    color: #d2cee8;
+    line-height: 1.35;
+    border-left: 2px solid var(--purple);
+    padding-left: 10px;
+    min-height: 36px;
+  }
+  .last-time { font-size: 0.72em; color: var(--muted); margin-top: 6px; }
+
+  .page-header { margin-bottom: 18px; }
+  .page-header h2 { margin: 0 0 4px; font-size: 1.45em; font-weight: 700; }
+  .page-header p { margin: 0; font-size: 0.86em; color: var(--muted); }
+
+  .history-page {
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    min-height: 62vh;
+  }
+  .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .msg {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 0.9em;
+    line-height: 1.45;
+    max-width: 85%;
+    word-wrap: break-word;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: rgba(99, 102, 241, 0.25);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    color: #e0e7ff;
+  }
+  .msg.bot {
+    align-self: flex-start;
+    background: rgba(168, 85, 247, 0.18);
+    border: 1px solid rgba(168, 85, 247, 0.32);
+    color: #f3e8ff;
+  }
+  .msg.system {
+    align-self: center;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8em;
+    font-style: italic;
+  }
+
+  .settings-box {
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .setting-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(139, 92, 246, 0.12);
+  }
+  .setting-row:last-of-type { border-bottom: none; }
+  .setting-row label { flex: 1; font-size: 0.92em; }
+  .hint { font-size: 0.78em; color: var(--muted); margin-top: 3px; }
+  .switch {
+    appearance: none;
+    width: 42px; height: 24px;
+    border-radius: 99px;
+    background: #2e274d;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    top: 3px; left: 3px;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+  .switch:checked { background: linear-gradient(90deg, #7c3aed, #ec4899); }
+  .switch:checked::after { transform: translateX(18px); }
+  .switch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .settings-box input[type="password"] {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    background: rgba(10, 7, 22, 0.8);
+    color: var(--text);
+    font-size: 0.88em;
+    outline: none;
+  }
+  .settings-box input[type="password"]:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.2);
+  }
+  .settings-box select {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    background: rgba(10, 7, 22, 0.8);
+    color: var(--text);
+    font-size: 0.88em;
+    outline: none;
+    cursor: pointer;
+  }
+  .settings-box select:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.2);
+  }
+  .save-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-top: 20px;
+  }
+  .btn-save {
+    padding: 10px 22px;
+    border-radius: 10px;
+    border: none;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(90deg, #7c3aed, #a855f7);
+    box-shadow: 0 4px 16px rgba(168, 85, 247, 0.4);
+  }
+  .btn-save:hover { filter: brightness(1.1); }
+  #saveStatus { font-size: 0.86em; color: var(--green); }
+
+  .about-box {
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .about-box ul {
+    padding-left: 18px;
+    color: #cfcbe6;
+    font-size: 0.9em;
+    line-height: 1.7;
+  }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>🎙️ Голосовой помощник</h1>
-  <button class="gear" id="gearBtn" title="Настройки">⚙️</button>
-</header>
-<div class="subtitle">Скажите «Хей Джарвис» или нажмите «Говорить»</div>
+<div class="app" id="appRoot">
 
-<div class="settings-panel" id="settingsPanel">
-  <h3>Настройки</h3>
-  <div class="setting">
-    <input type="checkbox" id="wakeToggle">
-    <label for="wakeToggle">
-      Wake word «Хей Джарвис»
-      <div class="hint" id="wakeHint">Скажите «Хей Джарвис» чётко и близко к микрофону</div>
-    </label>
-  </div>
-  <div class="setting">
-    <input type="checkbox" id="openaiToggle">
-    <label for="openaiToggle">Использовать OpenAI для сложных вопросов</label>
-  </div>
-  <div class="setting">
-    <label for="openaiKey">API-ключ OpenAI:</label>
-    <input type="password" id="openaiKey" placeholder="sk-...">
-  </div>
-  <div class="hint">Ключ хранится локально в config.json. Оставьте пустым, чтобы не менять.</div>
-  <div class="save-row">
-    <button id="saveBtn">Сохранить</button>
-    <span id="saveStatus"></span>
-  </div>
-</div>
+  <aside class="sidebar glass">
+    <div class="brand">
+      <div class="brand-icon">✦</div>
+      <div>
+        <div class="brand-name">Nova</div>
+        <div class="brand-sub">Voice Assistant</div>
+      </div>
+    </div>
 
-<div class="status-row">
-  <div class="dot" id="statusDot"></div>
-  <div id="statusText">Не подключено</div>
-</div>
+    <nav class="nav">
+      <div class="nav-item active" data-tab="home">
+        <span class="nav-icon">⌂</span> Главная
+      </div>
+      <div class="nav-item" data-tab="history">
+        <span class="nav-icon">↺</span> История
+      </div>
+      <div class="nav-item" data-tab="settings">
+        <span class="nav-icon">⚙</span> Настройки
+      </div>
+      <div class="nav-item" data-tab="about">
+        <span class="nav-icon">ⓘ</span> О приложении
+      </div>
+    </nav>
 
-<div class="controls">
-  <button id="talkBtn" disabled>🎤 Говорить</button>
-  <button id="connectBtn">Подключиться</button>
-</div>
+    <div class="sidebar-bottom">
+      <div class="connect-card">
+        <div class="wave-mini">▂▄▆▄▂</div>
+        <h4>Соединение</h4>
+        <p id="connectHint">Нажмите, чтобы подключиться</p>
+        <button id="connectBtn" class="btn-connect">Подключиться</button>
+      </div>
+    </div>
+  </aside>
 
-<div class="log" id="log">
-  <div class="msg system">Нажмите «Подключиться», чтобы начать</div>
+  <main class="main">
+    <div class="orbit orbit-1"></div>
+    <div class="orbit orbit-2"></div>
+
+    <div class="page-view home-view active" id="page-home">
+      <div class="status-pill">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Не подключено</span>
+      </div>
+
+      <div class="visualizer-wrap">
+        <div class="waveform idle" id="waveform"></div>
+        <div class="wave-caption" id="waveCaption">Нажмите «Подключиться», чтобы начать</div>
+      </div>
+
+      <div class="mic-area">
+        <div class="mic-ring">
+          <button id="micBtn" class="mic-btn" title="Говорить" disabled>
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <form class="input-bar" id="textForm">
+        <span style="color:#7c7899;font-size:1em;">⌨</span>
+        <input type="text" id="textInput" placeholder="Или напишите сообщение..." autocomplete="off">
+        <button type="submit" class="send-btn" title="Отправить">↑</button>
+      </form>
+    </div>
+
+    <div class="page-view" id="page-history">
+      <div class="page-header">
+        <h2>История</h2>
+        <p>Все ваши команды и ответы помощника</p>
+      </div>
+      <div class="history-page glass">
+        <div class="history-list" id="historyList">
+          <div class="msg system">История диалога появится здесь</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-view" id="page-settings">
+      <div class="page-header">
+        <h2>Настройки</h2>
+        <p>Управление голосовым помощником</p>
+      </div>
+      <div class="settings-box glass">
+        <div class="setting-row">
+          <label for="wakeToggle">
+            Wake word «Nova»
+            <div class="hint" id="wakeHint">Скажите «Нова» чётко и близко к микрофону</div>
+          </label>
+          <input type="checkbox" id="wakeToggle" class="switch">
+        </div>
+
+        <div class="setting-row">
+          <label for="openaiToggle">
+            Использовать OpenAI для сложных вопросов
+            <div class="hint">Требуется API-ключ и доступ в интернет</div>
+          </label>
+          <input type="checkbox" id="openaiToggle" class="switch">
+        </div>
+
+        <div class="setting-row" style="display:block;">
+          <label for="openaiKey">API-ключ OpenAI</label>
+          <input type="password" id="openaiKey" placeholder="sk-...">
+          <div class="hint">Ключ хранится локально в config.json. Оставьте пустым, чтобы не менять.</div>
+        </div>
+
+        <div class="setting-row" style="display:block;">
+          <label for="voiceSelect">Голос помощника</label>
+          <select id="voiceSelect">
+            <option value="piper:dmitri">Нейросетевой офлайн — Дмитрий (мужской)</option>
+            <option value="piper:irina">Нейросетевой офлайн — Ирина (женский)</option>
+            <option value="browser">Браузерный (системный SAPI5)</option>
+          </select>
+          <div class="hint">Piper работает полностью офлайн (ONNX). Браузерный — системный голос Windows.</div>
+        </div>
+
+        <div class="setting-row" style="display:block;">
+          <label for="piperSpeed">Скорость речи Piper</label>
+          <select id="piperSpeed">
+            <option value="0.8">0.8 — медленно</option>
+            <option value="0.9">0.9</option>
+            <option value="1.0">1.0 — обычно</option>
+            <option value="1.1">1.1</option>
+            <option value="1.2">1.2 — быстро</option>
+          </select>
+          <div class="hint">Влияет только на нейросетевой голос Piper.</div>
+        </div>
+
+        <div class="save-row">
+          <button id="saveBtn" class="btn-save">Сохранить</button>
+          <span id="saveStatus"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-view" id="page-about">
+      <div class="page-header">
+        <h2>О приложении</h2>
+        <p>Информация о Nova Voice Assistant</p>
+      </div>
+      <div class="about-box glass">
+        <h3>Nova Voice Assistant</h3>
+        <p style="font-size:0.88em;color:#8b87a8;">Локальный голосовой помощник для Windows 10/11.</p>
+        <ul>
+          <li>Wake word «Nova» (Vosk, офлайн)</li>
+          <li>Распознавание речи: Web Speech API (Chrome / Edge)</li>
+          <li>NLU по ключевым словам — не зависит от порядка слов</li>
+          <li>14 базовых команд: погода, время, дата, музыка, громкость, скриншот и др.</li>
+          <li>Follow-up окно: 10 секунд на следующую команду без wake word</li>
+          <li>Нейросетевой офлайн-голос Piper (sherpa-onnx)</li>
+          <li>Регулировка скорости речи Piper</li>
+          <li>Опциональный OpenAI в настройках</li>
+          <li>Живая визуализация голоса через Web Audio API</li>
+        </ul>
+        <p style="font-size:0.8em;color:#6e6a8a;margin-top:18px;">Версия 1.1.0</p>
+      </div>
+    </div>
+  </main>
+
+  <aside class="right-col">
+    <div class="widget glass">
+      <div class="widget-title">
+        <span class="ico">●</span> Статус системы
+      </div>
+      <div class="sys-status">
+        <span class="dot online" id="sysDot"></span>
+        <span id="sysText">Готов к работе</span>
+      </div>
+      <svg class="sys-wave" viewBox="0 0 220 50" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#6366f1"/>
+            <stop offset="55%" stop-color="#a855f7"/>
+            <stop offset="100%" stop-color="#ec4899"/>
+          </linearGradient>
+        </defs>
+        <path d="M0,32 C40,46 75,12 120,22 C160,30 190,10 220,18"
+              fill="none" stroke="url(#g1)" stroke-width="2.5"/>
+      </svg>
+      <div class="sys-caption" id="sysCaption">Скажите «Нова»</div>
+    </div>
+
+    <div class="widget glass">
+      <div class="widget-title">
+        <span class="ico">⚡</span> Быстрые действия
+      </div>
+      <div class="quick-grid">
+        <button class="quick-btn" data-cmd="Погода">
+          <span class="q-ico">☀</span> Узнать погоду
+        </button>
+        <button class="quick-btn" data-cmd="Открой блокнот">
+          <span class="q-ico">☰</span> Открыть приложение
+        </button>
+        <button class="quick-btn" data-cmd="Включи музыку">
+          <span class="q-ico">♫</span> Включить музыку
+        </button>
+        <button class="quick-btn" data-cmd="Помощь">
+          <span class="q-ico">?</span> Задать вопрос
+        </button>
+      </div>
+    </div>
+
+    <div class="widget glass" style="cursor:pointer;" id="lastDialogCard">
+      <div class="widget-title">
+        <span class="ico">💬</span> Последний диалог
+        <span style="margin-left:auto;color:#6e6a8a;">›</span>
+      </div>
+      <div class="last-dialog" id="lastDialogText">«Расскажи что-нибудь интересное»</div>
+      <div class="last-time" id="lastDialogTime">—</div>
+    </div>
+  </aside>
+
 </div>
 
 <script>
+document.title = "Nova — Голосовой помощник";
+
 const $ = (id) => document.getElementById(id);
+const appRoot = $("appRoot");
+
 const statusDot = $("statusDot");
 const statusText = $("statusText");
-const talkBtn = $("talkBtn");
+const waveCaption = $("waveCaption");
+const waveform = $("waveform");
+const micBtn = $("micBtn");
 const connectBtn = $("connectBtn");
-const logEl = $("log");
-const gearBtn = $("gearBtn");
-const settingsPanel = $("settingsPanel");
+const connectHint = $("connectHint");
+const textForm = $("textForm");
+const textInput = $("textInput");
+const historyList = $("historyList");
 const wakeToggle = $("wakeToggle");
 const wakeHint = $("wakeHint");
 const openaiToggle = $("openaiToggle");
 const openaiKey = $("openaiKey");
+const voiceSelect = $("voiceSelect");
+const piperSpeed = $("piperSpeed");
 const saveBtn = $("saveBtn");
 const saveStatus = $("saveStatus");
+const sysDot = $("sysDot");
+const sysText = $("sysText");
+const sysCaption = $("sysCaption");
+const lastDialogText = $("lastDialogText");
+const lastDialogTime = $("lastDialogTime");
+const lastDialogCard = $("lastDialogCard");
+
+const FOLLOW_UP_MS = 10000;
+const WAKE_REGEX = /(хей\s*|эй\s*)?(нова|нов|новки|нва|новочка|новка|нава|nova)/i;
+
+// ---------- Анимация подписи бренда ----------
+const brandSub = document.querySelector(".brand-sub");
+const brandTexts = ["Voice Assistant", "Голосовой помощник"];
+let brandIdx = 0;
+setInterval(() => {
+  if (!brandSub) return;
+  brandSub.style.opacity = "0";
+  setTimeout(() => {
+    brandIdx = (brandIdx + 1) % brandTexts.length;
+    brandSub.textContent = brandTexts[brandIdx];
+    brandSub.style.opacity = "1";
+  }, 350);
+}, 4500);
+
+const BAR_COUNT = 36;
+(function buildWave() {
+  for (let i = 0; i < BAR_COUNT; i++) {
+    const s = document.createElement("span");
+    const dist = Math.abs(i - (BAR_COUNT / 2));
+    s.style.animationDelay = (dist * 0.055) + "s";
+    waveform.appendChild(s);
+  }
+})();
+
+let audioCtx = null;
+let analyser = null;
+let micStream = null;
+let vizRaf = null;
+let vizActive = false;
+
+async function startViz() {
+  if (audioCtx) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioCtx();
+
+    const source = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.8;
+    source.connect(analyser);
+
+    vizActive = true;
+    waveform.classList.add("live");
+    drawViz();
+  } catch (e) {
+    console.warn("Viz: не удалось получить доступ к микрофону:", e);
+  }
+}
+
+function drawViz() {
+  if (!analyser) return;
+  const bars = waveform.querySelectorAll("span");
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+
+  const half = bars.length / 2;
+  for (let i = 0; i < bars.length; i++) {
+    const distFromCenter = Math.abs(i - (half - 0.5));
+    const binIdx = Math.floor((distFromCenter / half) * data.length * 0.6);
+    const raw = data[Math.min(binIdx, data.length - 1)] / 255;
+    const v = Math.pow(raw, 1.2);
+    const h = 8 + v * 88;
+    bars[i].style.height = h.toFixed(1) + "px";
+    bars[i].style.opacity = (0.35 + v * 0.65).toFixed(2);
+  }
+  vizRaf = requestAnimationFrame(drawViz);
+}
+
+function stopViz() {
+  if (vizRaf) { cancelAnimationFrame(vizRaf); vizRaf = null; }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+  }
+  if (audioCtx) {
+    try { audioCtx.close(); } catch (e) {}
+    audioCtx = null;
+  }
+  analyser = null;
+  vizActive = false;
+  waveform.classList.remove("live");
+  waveform.querySelectorAll("span").forEach(s => {
+    s.style.height = "";
+    s.style.opacity = "";
+  });
+}
+
+function switchPage(tab) {
+  document.querySelectorAll(".nav-item").forEach(n => {
+    n.classList.toggle("active", n.dataset.tab === tab);
+  });
+  document.querySelectorAll(".page-view").forEach(p => p.classList.remove("active"));
+  $("page-" + tab).classList.add("active");
+  appRoot.classList.toggle("view-other", tab !== "home");
+}
+document.querySelectorAll(".nav-item").forEach(item => {
+  item.addEventListener("click", () => switchPage(item.dataset.tab));
+});
+lastDialogCard.addEventListener("click", () => switchPage("history"));
 
 let ws = null;
 let recognition = null;
 let isRecording = false;
-
-// Follow-up: окно для второй команды без wake word
-const FOLLOW_UP_MS = 10000;
-let followUpTimer = null;
 let followUpActive = false;
+let followUpTimer = null;
+let waitingAnswer = false;
+let micBusySent = false;
 
-gearBtn.addEventListener("click", () => {
-  settingsPanel.classList.toggle("open");
-  gearBtn.classList.toggle("active");
-});
+function setVisualState(mode) {
+  waveform.classList.remove("idle", "listening", "thinking");
+  if (mode === "listening") {
+    waveform.classList.add("listening");
+    statusDot.className = "dot listening";
+    statusText.textContent = "Слушаю...";
+    sysDot.className = "dot listening";
+    sysText.textContent = "Слушаю...";
+    waveCaption.textContent = "Говорите, я слушаю...";
+    sysCaption.textContent = "Идёт распознавание речи";
+  } else if (mode === "thinking") {
+    waveform.classList.add("thinking");
+    statusDot.className = "dot listening";
+    statusText.textContent = "Думаю...";
+    sysDot.className = "dot listening";
+    sysText.textContent = "Обработка...";
+    waveCaption.textContent = "Обрабатываю запрос...";
+  } else if (mode === "offline") {
+    waveform.classList.add("idle");
+    statusDot.className = "dot offline";
+    statusText.textContent = "Не подключено";
+    sysDot.className = "dot offline";
+    sysText.textContent = "Отключено";
+    waveCaption.textContent = "Нажмите «Подключиться», чтобы начать";
+    sysCaption.textContent = "Нет соединения";
+  } else {
+    waveform.classList.add("idle");
+    statusDot.className = "dot online";
+    statusText.textContent = "Подключено";
+    sysDot.className = "dot online";
+    sysText.textContent = "Готов к работе";
+    waveCaption.textContent = "Скажите «Нова» или нажмите микрофон";
+    sysCaption.textContent = "Ожидание команды";
+  }
+}
+
+function addHistory(role, text) {
+  const first = historyList.querySelector(".msg.system");
+  if (first && historyList.children.length === 1) first.remove();
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  if (role === "user") div.textContent = "👤 " + text;
+  else if (role === "bot") div.textContent = "🤖 " + text;
+  else div.textContent = text;
+  historyList.appendChild(div);
+  historyList.scrollTop = historyList.scrollHeight;
+}
+
+function updateLastDialog(text, isUser = false) {
+  lastDialogText.textContent = (isUser ? "Вы: " : "Nova: ") + text;
+  const now = new Date();
+  lastDialogTime.textContent = now.toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"});
+}
+
+function acquireMic() {
+  if (!micBusySent) {
+    micBusySent = true;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "mic_busy" }));
+    }
+  }
+}
+
+function releaseMic() {
+  if (micBusySent) {
+    micBusySent = false;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "mic_free" }));
+    }
+  }
+}
+
+function stopAllListening() {
+  followUpActive = false;
+  waitingAnswer = false;
+  if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+  stopRecording();
+  stopViz();
+  releaseMic();
+  micBtn.disabled = !ws || ws.readyState !== WebSocket.OPEN;
+  if (ws && ws.readyState === WebSocket.OPEN) setVisualState("idle");
+}
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function initRecognition() {
   if (!SpeechRecognition) {
-    addLog("system", "⚠️ Web Speech API не поддерживается. Используйте Chrome или Edge.");
+    addHistory("system", "⚠️ Web Speech API не поддерживается. Используйте Chrome или Edge.");
     return null;
   }
   const rec = new SpeechRecognition();
@@ -168,126 +1052,61 @@ function initRecognition() {
   rec.onresult = (event) => {
     const text = event.results[0][0].transcript.trim();
     if (!text) return;
-    addLog("user", text);
-    sendCommand(text);
-    // Если в follow-up — продлеваем окно после команды
-    if (followUpActive) {
-      scheduleFollowUpExpiry();
+
+    if (WAKE_REGEX.test(text)) {
+      addHistory("system", "🔔 Wake word «Нова» сработал (локально)");
+      waitingAnswer = false;
+      if (followUpActive) scheduleFollowUpExpiry();
+      setVisualState("listening");
+      stopRecording();
+      return;
     }
+
+    addHistory("user", text);
+    updateLastDialog(text, true);
+    waitingAnswer = true;
+    stopRecording();
+    sendCommand(text);
   };
 
   rec.onerror = (e) => {
     console.warn("SpeechRecognition error:", e.error);
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      addLog("system", "⚠️ Нет доступа к микрофону. Разрешите доступ в браузере.");
+      addHistory("system", "⚠️ Нет доступа к микрофону. Разрешите доступ в браузере.");
+      stopAllListening();
     }
   };
 
   rec.onend = () => {
     isRecording = false;
+    micBtn.classList.remove("recording");
+
+    if (waitingAnswer) return;
+
     if (followUpActive) {
-      // В follow-up — перезапускаем распознавание, пока таймер не истёк
       setTimeout(() => {
-        if (followUpActive && !isRecording) {
+        if (followUpActive && !waitingAnswer && !isRecording) {
           doStartRecording();
         }
-      }, 200);
+      }, 180);
     } else {
-      talkBtn.textContent = "🎤 Говорить";
-      talkBtn.classList.remove("recording");
-      setStatus("online", "Подключено");
+      stopViz();
+      releaseMic();
+      micBtn.disabled = !ws || ws.readyState !== WebSocket.OPEN;
+      if (ws && ws.readyState === WebSocket.OPEN) setVisualState("idle");
     }
   };
 
   return rec;
 }
-
 recognition = initRecognition();
-
-function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "ru-RU";
-  utter.rate = 1.05;
-  const voices = speechSynthesis.getVoices();
-  const ru = voices.find(v => v.lang.startsWith("ru"));
-  if (ru) utter.voice = ru;
-  speechSynthesis.speak(utter);
-}
-
-function setStatus(state, text) {
-  statusDot.className = "dot " + state;
-  statusText.textContent = text;
-}
-
-function addLog(role, text) {
-  const div = document.createElement("div");
-  div.className = "msg " + role;
-  if (role === "user") div.textContent = "👤 " + text;
-  else if (role === "bot") div.textContent = "🤖 " + text;
-  else div.textContent = text;
-  logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function connect() {
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
-
-  ws.onopen = () => {
-    setStatus("online", "Подключено");
-    connectBtn.textContent = "Отключиться";
-    talkBtn.disabled = !recognition;
-    addLog("system", "Подключено. Можно говорить.");
-  };
-
-  ws.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-    if (data.type === "wake") {
-      addLog("system", "🔔 Wake word сработал");
-      sendMicBusy();
-      doStartRecording();
-    } else if (data.type === "thinking") {
-      setStatus("listening", "Думаю...");
-    } else if (data.type === "answer") {
-      addLog("bot", data.text);
-      speak(data.text);
-      startFollowUp();
-    }
-  };
-
-  ws.onclose = () => {
-    setStatus("offline", "Отключено");
-    connectBtn.textContent = "Подключиться";
-    talkBtn.disabled = true;
-  };
-
-  ws.onerror = () => setStatus("offline", "Ошибка подключения");
-}
-
-function sendCommand(text) {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ type: "command", text }));
-}
-
-function sendMicBusy() {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "mic_busy" }));
-  }
-}
-
-function sendMicFree() {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "mic_free" }));
-  }
-}
 
 function doStartRecording() {
   if (!recognition || isRecording) return;
   isRecording = true;
-  talkBtn.textContent = "⏹ Слушаю...";
-  talkBtn.classList.add("recording");
+  micBtn.classList.add("recording");
+  setVisualState("listening");
+  if (!vizActive) startViz();
   try { recognition.start(); } catch (e) {}
 }
 
@@ -297,44 +1116,166 @@ function stopRecording() {
   }
 }
 
-// Follow-up: окно после ответа для второй команды без wake word
+function speak(text, onDone) {
+  const finish = () => { if (onDone) onDone(); };
+  fetch(`/api/tts?text=${encodeURIComponent(text)}`)
+    .then(r => {
+      if (r.status === 204) throw new Error("browser-voice");
+      if (!r.ok) throw new Error("tts-failed");
+      return r.blob();
+    })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => { URL.revokeObjectURL(url); finish(); };
+      audio.onerror = () => { URL.revokeObjectURL(url); finish(); };
+      audio.play().catch(() => {
+        URL.revokeObjectURL(url);
+        speakBrowser(text, finish);
+      });
+    })
+    .catch(() => speakBrowser(text, finish));
+}
+
+function speakBrowser(text, onDone) {
+  if (!("speechSynthesis" in window)) { if (onDone) onDone(); return; }
+  speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "ru-RU";
+  utter.rate = 1.05;
+  const voices = speechSynthesis.getVoices();
+  const ru = voices.find(v => v.lang.startsWith("ru"));
+  if (ru) utter.voice = ru;
+  let done = false;
+  const fin = () => { if (done) return; done = true; if (onDone) onDone(); };
+  utter.onend = fin;
+  utter.onerror = fin;
+  speechSynthesis.speak(utter);
+  setTimeout(fin, Math.max(2000, text.length * 90) + 1500);
+}
+
 function scheduleFollowUpExpiry() {
   if (followUpTimer) clearTimeout(followUpTimer);
   followUpTimer = setTimeout(() => {
-    followUpActive = false;
-    stopRecording();
-    setStatus("online", "Скажите Хей Джарвис");
-    sendMicFree();
+    stopAllListening();
   }, FOLLOW_UP_MS);
 }
 
 function startFollowUp() {
   followUpActive = true;
-  sendMicBusy();
-  setStatus("listening", "Можно говорить (10 сек)...");
+  acquireMic();
+  setVisualState("listening");
+  waveCaption.textContent = "Можно говорить (10 сек)...";
   scheduleFollowUpExpiry();
   if (!isRecording) doStartRecording();
 }
 
+function connect() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.onopen = () => {
+    connectBtn.textContent = "Отключиться";
+    connectBtn.classList.add("connected");
+    connectHint.textContent = "Соединение активно";
+    micBtn.disabled = !recognition;
+    micBusySent = false;
+    waitingAnswer = false;
+    followUpActive = false;
+    addHistory("system", "Подключено. Можно говорить.");
+    setVisualState("idle");
+  };
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.type === "wake") {
+      addHistory("system", "🔔 Wake word «Нова» сработал");
+      speechSynthesis.cancel();
+      waitingAnswer = false;
+      followUpActive = false;
+      if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+      acquireMic();
+      startViz();
+      doStartRecording();
+    } else if (data.type === "thinking") {
+      setVisualState("thinking");
+    } else if (data.type === "answer") {
+      waitingAnswer = false;
+      addHistory("bot", data.text);
+      updateLastDialog(data.text, false);
+      setVisualState("thinking");
+      speak(data.text, () => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          startFollowUp();
+        }
+      });
+    }
+  };
+
+  ws.onclose = () => {
+    connectBtn.textContent = "Подключиться";
+    connectBtn.classList.remove("connected");
+    connectHint.textContent = "Нажмите, чтобы подключиться";
+    micBtn.disabled = true;
+    micBusySent = false;
+    stopAllListening();
+    setVisualState("offline");
+  };
+
+  ws.onerror = () => setVisualState("offline");
+}
+
+function sendCommand(text) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    addHistory("system", "Нет соединения с сервером.");
+    return;
+  }
+  ws.send(JSON.stringify({ type: "command", text }));
+}
+
 connectBtn.addEventListener("click", () => {
   if (ws && ws.readyState === WebSocket.OPEN) {
-    // При отключении — выходим из follow-up и освобождаем микрофон
-    followUpActive = false;
-    if (followUpTimer) clearTimeout(followUpTimer);
     ws.close();
   } else {
     connect();
   }
 });
 
-talkBtn.addEventListener("click", () => {
+micBtn.addEventListener("click", () => {
   if (isRecording) {
-    try { recognition.stop(); } catch (e) {}
+    stopAllListening();
   } else {
-    sendMicBusy();
+    speechSynthesis.cancel();
+    followUpActive = false;
+    waitingAnswer = false;
+    if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+    acquireMic();
+    startViz();
     doStartRecording();
-    setStatus("listening", "Слушаю...");
   }
+});
+
+textForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = textInput.value.trim();
+  if (!text) return;
+  textInput.value = "";
+  addHistory("user", text);
+  updateLastDialog(text, true);
+  waitingAnswer = true;
+  stopRecording();
+  sendCommand(text);
+});
+
+document.querySelectorAll(".quick-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const cmd = btn.dataset.cmd;
+    addHistory("user", cmd);
+    updateLastDialog(cmd, true);
+    waitingAnswer = true;
+    stopRecording();
+    sendCommand(cmd);
+  });
 });
 
 async function loadSettings() {
@@ -343,13 +1284,22 @@ async function loadSettings() {
     const cfg = await r.json();
     wakeToggle.checked = cfg.wake_word_enabled;
     openaiToggle.checked = cfg.openai_enabled;
+
+    const voiceSetting = cfg.voice_engine === "browser"
+      ? "browser"
+      : `piper:${cfg.piper_voice || "dmitri"}`;
+    voiceSelect.value = voiceSetting;
+
+    const speedVal = Number(cfg.piper_speed ?? 1.0).toFixed(1);
+    piperSpeed.value = speedVal;
+
     if (!cfg.wake_word_supported) {
       wakeToggle.disabled = true;
-      wakeHint.textContent = "openWakeWord не загружен — wake word недоступен";
+      wakeHint.textContent = "Vosk не загружен — wake word недоступен";
       setTimeout(loadSettings, 1000);
     } else {
       wakeToggle.disabled = false;
-      wakeHint.textContent = "Скажите «Хей Джарвис» чётко и близко к микрофону";
+      wakeHint.textContent = "Скажите «Нова» чётко и близко к микрофону";
     }
     if (cfg.openai_key_masked) {
       openaiKey.placeholder = cfg.openai_key_masked + " (введите новый для замены)";
@@ -365,6 +1315,16 @@ saveBtn.addEventListener("click", async () => {
     openai_enabled: openaiToggle.checked,
   };
   if (openaiKey.value.trim()) body.openai_key = openaiKey.value.trim();
+
+  if (voiceSelect.value === "browser") {
+    body.voice_engine = "browser";
+  } else {
+    body.voice_engine = "piper";
+    body.piper_voice = voiceSelect.value.split(":")[1] || "dmitri";
+  }
+
+  body.piper_speed = parseFloat(piperSpeed.value) || 1.0;
+
   try {
     const r = await fetch("/api/settings", {
       method: "POST",
@@ -378,15 +1338,17 @@ saveBtn.addEventListener("click", async () => {
       setTimeout(() => (saveStatus.textContent = ""), 2000);
     } else {
       saveStatus.textContent = "❌ Ошибка";
-      saveStatus.style.color = "#dc2626";
+      saveStatus.style.color = "#ef4444";
     }
   } catch (e) {
     saveStatus.textContent = "❌ Ошибка";
-    saveStatus.style.color = "#dc2626";
+    saveStatus.style.color = "#ef4444";
   }
 });
 
+setVisualState("offline");
 loadSettings();
+connect();
 </script>
 </body>
 </html>
